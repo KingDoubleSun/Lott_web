@@ -187,7 +187,74 @@ function add_data_to_table(size, game_type = "powerball") {
   }
   table.appendChild(get_templete_row(1, game_type));
   table.appendChild(get_templete_row(2, game_type));
+  draw_secondary_trend(data, game_type);
 }
+
+// overlay a line connecting each draw's winning secondary number (value 0 = winner)
+let trend_data = null;
+function draw_secondary_trend(data, game_type) {
+  document.getElementById("trend-svg")?.remove();
+  trend_data = null;
+  if (game_type != "powerball") return;
+  trend_data = data;
+
+  const table = document.getElementById("table");
+  const rect = table.getBoundingClientRect();
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("id", "trend-svg");
+  svg.style.cssText = `position:absolute;pointer-events:none;z-index:1;overflow:visible;left:${
+    rect.left + window.scrollX
+  }px;top:${rect.top + window.scrollY}px;width:${rect.width}px;height:${rect.height}px;`;
+
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+  defs.innerHTML =
+    '<linearGradient id="trend-grad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#ff6b6b"/>' +
+    '<stop offset="1" stop-color="#feca57"/></linearGradient>';
+  svg.appendChild(defs);
+
+  const pts = data.map((row, i) => {
+    const n = row["SecondaryNumbers"].indexOf(0);
+    const cell = table.rows[i + 1].cells[36 + n]; // th(date) + 35 primary cells
+    const cr = cell.getBoundingClientRect();
+    return {
+      x: cr.left - rect.left + cr.width / 2,
+      y: cr.top - rect.top + cr.height / 2,
+      r: cr.width / 2, // ball fills the whole square cell
+    };
+  });
+
+  // one path per gap-free run; trim ends so the line stops at each ball's edge
+  let d = "";
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i],
+      b = pts[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!len) continue;
+    const t1 = (a.r + 1.5) / len,
+      t2 = (b.r + 1.5) / len;
+    d += `M${a.x + (b.x - a.x) * t1},${a.y + (b.y - a.y) * t1} L${
+      b.x - (b.x - a.x) * t2
+    },${b.y - (b.y - a.y) * t2} `;
+  }
+
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", d);
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "url(#trend-grad)");
+  line.setAttribute("stroke-width", "2.5");
+  line.setAttribute("stroke-opacity", "0.8");
+  line.setAttribute("stroke-linejoin", "round");
+  line.setAttribute("stroke-linecap", "round");
+  svg.appendChild(line);
+
+  document.body.appendChild(svg);
+}
+
+// shortcut: overlay is not responsive, redraw on resize
+window.addEventListener("resize", () => {
+  if (trend_data) draw_secondary_trend(trend_data, "powerball");
+});
 
 function change_size(size, current, type, game_type = "powerball") {
   let nav_name;
